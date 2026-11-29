@@ -39,8 +39,19 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 .runner-avatar, .rank-avatar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #e2edcf; color: #52703c; border: 1px solid #c7d8b9; font-size: 10px; font-weight: 800; }
 .runner-menu, .style-menu { position: absolute; z-index: 8; display: grid; min-width: 155px; padding: 5px; border: 1px solid #d0ddc8; border-radius: 5px; background: #fbfdf9; box-shadow: 0 8px 24px #243d2019; }
 .runner-menu { right: 0; top: calc(100% + 15px); }
-.runner-menu button, .style-menu button { border: 0; background: transparent; padding: 10px; text-align: left; font-size: 11px; }
-.runner-menu button:hover, .style-menu button:hover, .runner-menu button[aria-pressed=true], .style-menu .style-active { background: #e5efd8; color: #2e6243; }
+.runner-menu button, .runner-menu a, .style-menu button { border: 0; background: transparent; padding: 10px; text-align: left; font-size: 11px; }
+.runner-menu a { text-decoration: none; }
+.runner-menu button:hover, .runner-menu a:hover, .style-menu button:hover, .runner-menu button[aria-pressed=true], .style-menu .style-active { background: #e5efd8; color: #2e6243; }
+.privacy-dialog { width: min(calc(100% - 40px), 480px); max-height: 90dvh; overflow-y: auto; padding: 24px; border: 1px solid var(--line); border-radius: 6px; background: #fbfdf9; color: #273d30; box-shadow: 0 20px 70px #243d2040; }
+.privacy-dialog::backdrop { background: rgba(20,35,25,.65); }
+.privacy-dialog h2 { margin: 0; font: 600 20px 'Space Grotesk', sans-serif; }
+.privacy-dialog p { color: #4d6352; font-size: 14px; line-height: 1.5; }
+.privacy-dialog a { color: var(--accent); font-weight: 700; }
+.privacy-dialog [role="alert"] { color: #a63232; }
+.privacy-actions { display: flex; justify-content: flex-end; gap: 10px; }
+.privacy-actions button { padding: 10px 14px; border: 1px solid #bdcebd; border-radius: 4px; background: white; }
+.privacy-actions button:last-child { border-color: #2d5940; background: #2d5940; color: white; }
+.privacy-actions button:disabled { opacity: .6; cursor: wait; }
 .side-panel { position: absolute; z-index: 3; left: 24px; top: 125px; bottom: 135px; width: 326px; padding: 24px; background: #fbfdf9; border: 1px solid var(--line); border-radius: 6px; overflow-y: auto; box-shadow: 0 8px 30px #213b2512; }
 .panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .eyebrow { display: flex; align-items: center; gap: 6px; margin: 0; color: #829075; font-size: 8px; font-weight: 800; }

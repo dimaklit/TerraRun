@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPkcePair, openState, sealState } from './state.js';
 import { recordsToFeature, recordsToHeartRates } from './fit.js';
-import { saveGarminActivity } from './heartRate.js';
+import { getGarminPrivacyAcknowledgement, saveGarminActivity } from './heartRate.js';
 
 test('state round-trips and rejects tampering or expiry', async () => {
   const sealed = await sealState({ userId: 'u1', verifier: 'v' }, 'secret', 1000);
@@ -80,4 +80,11 @@ test('activities without heart-rate samples are saved without heart-rate storage
   });
   assert.equal(saved, true);
   assert.equal(transactionCalled, false);
+});
+
+test('a missing or inactive Garmin privacy acknowledgement is not accepted', async () => {
+  for (const rows of [[], [{ accepted: null }], [{ accepted: false }]]) {
+    assert.equal(await getGarminPrivacyAcknowledgement(() => Promise.resolve(rows), 'user'), false);
+  }
+  assert.equal(await getGarminPrivacyAcknowledgement(() => Promise.resolve([{ accepted: true }]), 'user'), true);
 });

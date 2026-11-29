@@ -3,7 +3,7 @@ import { neon } from '@neondatabase/serverless';
 import FitParser from 'fit-file-parser';
 import { createPkcePair, openState, sealState } from './state.js';
 import { recordsToFeature, sportToActivityType } from './fit.js';
-import { getHeartRateConsent, saveGarminActivity, setHeartRateConsent } from './heartRate.js';
+import { acknowledgeGarminPrivacyPolicy, deregisterGarminUser, disconnectGarminUser, GARMIN_PRIVACY_POLICY_VERSION, getGarminPrivacyAcknowledgement, saveGarminActivity } from './heartRate.js';
 import { notifyNewUsers, sendDailyStats } from './admin.js';
 
 const GARMIN_AUTHORIZE_URL = 'https://connect.garmin.com/oauth2Confirm';
@@ -55,23 +55,36 @@ async function requestToken(env, params) {
 
 async function saveConnection(sql, userId, garminUserId, token) {
   const expiresAt = new Date(Date.now() + (token.expires_in ?? 3600) * 1000).toISOString();
-  await sql`
+  const [saved] = await sql`
+    with consent as (
+      select user_id from garmin_private.heart_rate_consents
+      where user_id = ${userId} and enabled and privacy_policy_version = ${GARMIN_PRIVACY_POLICY_VERSION}
+      for update
+    )
     insert into public.garmin_connections (user_id, garmin_user_id, access_token, refresh_token, expires_at)
-    values (${userId}, ${garminUserId}, ${token.access_token}, ${token.refresh_token}, ${expiresAt})
+    select user_id, ${garminUserId}, ${token.access_token}, ${token.refresh_token}, ${expiresAt} from consent
     on conflict (user_id) do update set garmin_user_id = excluded.garmin_user_id,
       access_token = excluded.access_token, refresh_token = excluded.refresh_token,
-      expires_at = excluded.expires_at, updated_at = now()`;
+      expires_at = excluded.expires_at, updated_at = now()
+    returning user_id`;
+  if (!saved) throw new Error('Garmin privacy acknowledgement is no longer active.');
 }
 
 async function getAccessToken(env, sql, connection) {
   if (Date.parse(connection.expires_at) - Date.now() > 60_000) return connection.access_token;
   const token = await requestToken(env, { grant_type: 'refresh_token', refresh_token: connection.refresh_token });
-  await saveConnection(sql, connection.user_id, connection.garmin_user_id, token);
+  const expiresAt = new Date(Date.now() + (token.expires_in ?? 3600) * 1000).toISOString();
+  await sql`update public.garmin_connections set access_token = ${token.access_token},
+    refresh_token = ${token.refresh_token}, expires_at = ${expiresAt}, updated_at = now()
+    where user_id = ${connection.user_id} and garmin_user_id = ${connection.garmin_user_id}`;
   return token.access_token;
 }
 
 async function startConnect(env, request) {
   const userId = await authenticate(env, request);
+  if (!await getGarminPrivacyAcknowledgement(neon(env.DATABASE_URL), userId)) {
+    return json(env, request, { error: 'Privacy policy acknowledgement required.' }, 403);
+  }
   const { verifier, challenge } = await createPkcePair();
   const state = await sealState({ userId, verifier }, env.STATE_SECRET);
   const url = new URL(GARMIN_AUTHORIZE_URL);
@@ -92,6 +105,7 @@ async function finishConnect(env, request) {
   try {
     const { userId, verifier } = await openState(params.get('state'), env.STATE_SECRET);
     if (!params.get('code')) return back('denied');
+    if (!await getGarminPrivacyAcknowledgement(neon(env.DATABASE_URL), userId)) return back('error');
     const token = await requestToken(env, {
       grant_type: 'authorization_code',
       code: params.get('code'),
@@ -154,7 +168,7 @@ async function handleDeregistration(env, request, pathname) {
   const body = await request.json().catch(() => ({}));
   const sql = neon(env.DATABASE_URL);
   for (const item of body.deregistrations ?? []) {
-    await sql`delete from public.garmin_connections where garmin_user_id = ${String(item.userId)}`;
+    await deregisterGarminUser(sql, String(item.userId));
   }
   return new Response('OK');
 }
@@ -177,10 +191,10 @@ export default {
       if (pathname === '/garmin/callback' && request.method === 'GET') return await finishConnect(env, request);
       if ((pathname === '/garmin/webhook' || pathname.startsWith('/garmin/webhook/')) && request.method === 'POST') return await handleWebhook(env, request, ctx, pathname);
       if ((pathname === '/garmin/deregister' || pathname.startsWith('/garmin/deregister/')) && request.method === 'POST') return await handleDeregistration(env, request, pathname);
-      if (pathname === '/garmin/heart-rate-consent' && (request.method === 'GET' || request.method === 'POST')) {
+      if (pathname === '/garmin/privacy-policy' && (request.method === 'GET' || request.method === 'POST')) {
         const userId = await authenticate(env, request);
         const sql = neon(env.DATABASE_URL);
-        if (request.method === 'GET') return json(env, request, { enabled: await getHeartRateConsent(sql, userId) });
+        if (request.method === 'GET') return json(env, request, { accepted: await getGarminPrivacyAcknowledgement(sql, userId) });
         let body;
         try {
           body = await request.json();
@@ -188,13 +202,13 @@ export default {
           if (error instanceof SyntaxError) return json(env, request, { error: 'Invalid JSON.' }, 400);
           throw error;
         }
-        if (typeof body?.enabled !== 'boolean') return json(env, request, { error: 'A boolean enabled value is required.' }, 400);
-        await setHeartRateConsent(sql, userId, body.enabled);
-        return json(env, request, { enabled: body.enabled });
+        if (body?.accepted !== true) return json(env, request, { error: 'Privacy policy acknowledgement is required.' }, 400);
+        await acknowledgeGarminPrivacyPolicy(sql, userId);
+        return json(env, request, { accepted: true });
       }
       if (pathname === '/garmin/connection' && request.method === 'DELETE') {
         const userId = await authenticate(env, request);
-        await neon(env.DATABASE_URL)`delete from public.garmin_connections where user_id = ${userId}`;
+        await disconnectGarminUser(neon(env.DATABASE_URL), userId);
         return json(env, request, { ok: true });
       }
       return new Response('Not found', { status: 404 });

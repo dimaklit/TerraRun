@@ -36,20 +36,19 @@ export function disconnectGarmin(client) {
   return workerFetch(client, '/garmin/connection', { method: 'DELETE' });
 }
 
-export async function getHeartRateConsent(client) {
-  const { enabled } = await workerFetch(client, '/garmin/heart-rate-consent');
-  if (typeof enabled !== 'boolean') throw new Error('Invalid heart-rate preference response.');
-  return enabled;
+export async function getGarminPrivacyAcknowledgement(client) {
+  const { accepted } = await workerFetch(client, '/garmin/privacy-policy');
+  if (typeof accepted !== 'boolean') throw new Error('Invalid privacy acknowledgement response.');
+  return accepted;
 }
 
-export async function setHeartRateConsent(client, enabled) {
-  const result = await workerFetch(client, '/garmin/heart-rate-consent', {
+export async function acknowledgeGarminPrivacyPolicy(client) {
+  const result = await workerFetch(client, '/garmin/privacy-policy', {
     method: 'POST',
-    body: JSON.stringify({ enabled }),
+    body: JSON.stringify({ accepted: true }),
     headers: { 'Content-Type': 'application/json' },
   });
-  if (result.enabled !== enabled) throw new Error('Unable to update heart-rate preference.');
-  return result.enabled;
+  if (result.accepted !== true) throw new Error('Unable to acknowledge the privacy policy.');
 }
 
 export async function isGarminLinked(client) {

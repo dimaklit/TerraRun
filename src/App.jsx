@@ -32,13 +32,13 @@ import { parseRouteFile } from './utils/geo.js';
 import { loadPrivateActivities, saveClosedActivity, savePrivateActivities } from './utils/activityStore.js';
 import {
   activityToFile,
+  acknowledgeGarminPrivacyPolicy,
   disconnectGarmin,
   garminEnabled,
-  getHeartRateConsent,
+  getGarminPrivacyAcknowledgement,
   isGarminLinked,
   loadPendingExternalActivities,
   markExternalActivitiesImported,
-  setHeartRateConsent,
   startGarminConnect,
 } from './utils/garmin.js';
 import { calculateRouteMetrics, calculateSharedAreaSqKm, closeRouteLoop } from './utils/routeMetrics.js';
@@ -193,6 +193,7 @@ function App({ user = null, client = null, onSignOut, authMessage }) {
   const mapContainer = useRef(null);
   const mapRef = useRef(null);
   const fileInput = useRef(null);
+  const privacyDialogRef = useRef(null);
   const [claims, setClaims] = useState(() => user ? [] : demoClaims.map((claim, index) => ({
     ...claim,
     recordedAt: demoRoutes[index].recordedAt,
@@ -216,8 +217,10 @@ function App({ user = null, client = null, onSignOut, authMessage }) {
   const [currentRunner, setCurrentRunner] = useState(() => user?.email ?? 'Mila Chen');
   const [storageState, setStorageState] = useState(() => user ? 'loading' : 'ready');
   const [garminLinked, setGarminLinked] = useState(false);
-  const [heartRateConsent, setHeartRateConsentState] = useState(null);
-  const [heartRatePending, setHeartRatePending] = useState(false);
+  const [garminPrivacyAccepted, setGarminPrivacyAccepted] = useState(null);
+  const [garminPrivacyPrompt, setGarminPrivacyPrompt] = useState(null);
+  const [garminPrivacyPending, setGarminPrivacyPending] = useState(false);
+  const [garminPrivacyError, setGarminPrivacyError] = useState('');
   const [rivalClaims, setRivalClaims] = useState([]);
   const [storageError, setStorageError] = useState('');
   const [storageAttempt, setStorageAttempt] = useState(0);
@@ -311,39 +314,38 @@ function App({ user = null, client = null, onSignOut, authMessage }) {
   }, [client, user, storageState]);
 
   useEffect(() => {
-    if (!garminEnabled || !user || !client) return undefined;
+    if (!garminEnabled || !user || !client || !garminLinked) return undefined;
     let active = true;
-    setHeartRateConsentState(null);
-    setHeartRatePending(true);
-    getHeartRateConsent(client).then((enabled) => {
-      if (active) setHeartRateConsentState(enabled);
+    setGarminPrivacyAccepted(null);
+    getGarminPrivacyAcknowledgement(client).then((accepted) => {
+      if (!active) return;
+      setGarminPrivacyAccepted(accepted);
+      if (!accepted) setGarminPrivacyPrompt('linked');
     }).catch((error) => {
-      if (active) setNotice(error instanceof Error ? error.message : 'Unable to load heart-rate preference.');
-    }).finally(() => {
-      if (active) setHeartRatePending(false);
+      if (active) setNotice(error instanceof Error ? error.message : 'Unable to check Garmin privacy acknowledgement.');
     });
     return () => { active = false; };
-  }, [client, user]);
+  }, [client, user, garminLinked]);
 
-  async function changeHeartRateConsent() {
-    if (heartRatePending) return;
-    if (heartRateConsent !== null) {
-      const message = heartRateConsent
-        ? 'Stop saving heart-rate data from future Garmin activities? Previously saved data remains until you request its deletion.'
-        : 'Allow TerraRun to save heart-rate samples and timestamps from future Garmin activities for potential anti-cheat checks? They will be stored privately on the server, not displayed in the app, and kept until you request deletion or the associated external activity or your account is deleted. You can stop future collection at any time.';
-      if (!window.confirm(message)) return;
+  useEffect(() => {
+    if (garminPrivacyPrompt && privacyDialogRef.current && !privacyDialogRef.current.open) {
+      privacyDialogRef.current.showModal();
     }
-    setHeartRatePending(true);
+  }, [garminPrivacyPrompt]);
+
+  async function acceptGarminPrivacyPolicy() {
+    if (garminPrivacyPending) return;
+    setGarminPrivacyPending(true);
+    setGarminPrivacyError('');
     try {
-      const enabled = heartRateConsent === null
-        ? await getHeartRateConsent(client)
-        : await setHeartRateConsent(client, !heartRateConsent);
-      setHeartRateConsentState(enabled);
-      if (heartRateConsent !== null) setNotice(enabled ? 'Garmin heart-rate storage enabled.' : 'Garmin heart-rate storage stopped for future activities.');
+      await acknowledgeGarminPrivacyPolicy(client);
+      setGarminPrivacyAccepted(true);
+      if (garminPrivacyPrompt === 'connect') await startGarminConnect(client);
+      setGarminPrivacyPrompt(null);
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Unable to update heart-rate preference.');
+      setGarminPrivacyError(error instanceof Error ? error.message : 'Unable to acknowledge the privacy policy.');
     } finally {
-      setHeartRatePending(false);
+      setGarminPrivacyPending(false);
     }
   }
 
@@ -771,16 +773,16 @@ function App({ user = null, client = null, onSignOut, authMessage }) {
                     try {
                       await disconnectGarmin(client);
                       setGarminLinked(false);
+                      setGarminPrivacyAccepted(null);
+                      setGarminPrivacyPrompt(null);
                       setNotice('Garmin disconnected.');
                     } catch (error) {
                       setNotice(error instanceof Error ? error.message : 'Unable to disconnect Garmin.');
                     }
                   }}>Disconnect Garmin</button>
-                  : <button onClick={() => startGarminConnect(client).catch((error) => setNotice(error.message))}>Connect Garmin</button>)}
+                  : <button onClick={() => { setGarminPrivacyError(''); setGarminPrivacyPrompt('connect'); }}>Connect Garmin</button>)}
                 {garminEnabled && <>
-                  <button disabled={heartRatePending} onClick={changeHeartRateConsent}>
-                    {heartRatePending ? 'Loading heart-rate preference…' : heartRateConsent === null ? 'Retry heart-rate preference' : heartRateConsent ? 'Stop Garmin heart-rate storage' : 'Allow Garmin heart-rate storage'}
-                  </button>
+                  {garminLinked && garminPrivacyAccepted !== true && <button onClick={() => { setGarminPrivacyError(''); setGarminPrivacyPrompt('linked'); }}>Review privacy policy</button>}
                   <a href={`${import.meta.env.BASE_URL}privacy.html`} target="_blank" rel="noreferrer">Privacy policy</a>
                 </>}
                 <button onClick={onSignOut}>Sign out</button>
@@ -792,6 +794,20 @@ function App({ user = null, client = null, onSignOut, authMessage }) {
           </div>}
         </div>
       </header>
+
+      {garminPrivacyPrompt && <dialog ref={privacyDialogRef} className="privacy-dialog" aria-labelledby="garmin-privacy-title" onCancel={(event) => {
+        event.preventDefault();
+        if (!garminPrivacyPending) setGarminPrivacyPrompt(null);
+      }}>
+          <h2 id="garmin-privacy-title">Garmin and your privacy</h2>
+          <p>Garmin activity files may include health data, including heart-rate samples. TerraRun stores these privately for possible future anti-cheat checks and does not display them. Disconnect Garmin to stop future collection; previously saved data remains until deleted on request.</p>
+          <p>Please review and agree to the <a href={`${import.meta.env.BASE_URL}privacy.html`} target="_blank" rel="noreferrer">privacy policy</a> before {garminPrivacyPrompt === 'connect' ? 'connecting Garmin' : 'saving Garmin health data'}.</p>
+          {garminPrivacyError && <p role="alert">{garminPrivacyError}</p>}
+          <div className="privacy-actions">
+            <button autoFocus disabled={garminPrivacyPending} onClick={() => setGarminPrivacyPrompt(null)}>Not now</button>
+            <button disabled={garminPrivacyPending} onClick={acceptGarminPrivacyPolicy}>{garminPrivacyPending ? 'Saving…' : garminPrivacyPrompt === 'connect' ? 'Agree and connect' : 'Agree'}</button>
+          </div>
+      </dialog>}
 
       {showPanel && (activeTab === 'routes'
         ? <RouteSelectionPanel

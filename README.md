@@ -58,11 +58,13 @@ error and leaves the route unchanged.
 
 For Garmin heart-rate storage, apply
 `neon/migrations/20261116010000_external_activities.sql` and then
-`neon/migrations/20261129000000_garmin_heart_rate.sql` before deploying the
-updated Garmin worker. Each user must opt in via the account menu. Samples from
+`neon/migrations/20261129000000_garmin_heart_rate.sql`, then
+`neon/migrations/20261129010000_garmin_privacy_policy.sql` before deploying the
+updated Garmin worker. Users acknowledge the privacy policy when connecting
+Garmin; already-connected users are asked on their next app session. Samples from
 future Garmin FIT deliveries are kept in a server-only schema linked to their
-external activity; they are not sent to or displayed by the app. Disabling
-storage or disconnecting Garmin does not delete already saved samples. Existing
+external activity; they are not sent to or displayed by the app. Disconnecting
+Garmin stops future collection but does not delete already saved samples. Existing
 activities are not automatically backfilled. Heart-rate anti-cheat checks are
 not implemented.
 
