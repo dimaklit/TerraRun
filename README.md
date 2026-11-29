@@ -56,6 +56,16 @@ authenticated operation that atomically updates only the caller's private
 activity and its anonymous shared claim. Without it, closure reports a database
 error and leaves the route unchanged.
 
+For Garmin heart-rate storage, apply
+`neon/migrations/20261116010000_external_activities.sql` and then
+`neon/migrations/20261129000000_garmin_heart_rate.sql` before deploying the
+updated Garmin worker. Each user must opt in via the account menu. Samples from
+future Garmin FIT deliveries are kept in a server-only schema linked to their
+external activity; they are not sent to or displayed by the app. Disabling
+storage or disconnecting Garmin does not delete already saved samples. Existing
+activities are not automatically backfilled. Heart-rate anti-cheat checks are
+not implemented.
+
 For GitHub Pages, add the same non-secret endpoint URL as the repository
 Actions variable `VITE_NEON_DATABASE_URL`. Never use Neon’s PostgreSQL
 connection string here; it contains credentials. The frontend Data API URL is

@@ -37,8 +37,9 @@ button { cursor: pointer; }
 .runner-select { display: flex; align-items: center; gap: 9px; min-width: 250px; justify-content: flex-end; border: 0; background: transparent; font-size: 12px; }
 .runner-control { position: relative; }
 .runner-menu { position: absolute; z-index: 8; top: calc(100% + 10px); right: 0; display: grid; min-width: 150px; padding: 4px; border: 1px solid var(--line); background: rgba(15,21,19,.97); box-shadow: 0 10px 28px rgba(0,0,0,.28); }
-.runner-menu button { min-height: 36px; padding: 0 10px; border: 0; background: transparent; color: #c8d1cb; font-size: 11px; text-align: left; }
-.runner-menu button:hover, .runner-menu button[aria-pressed="true"] { background: rgba(184,255,92,.1); color: var(--acid); }
+.runner-menu button, .runner-menu a { min-height: 36px; padding: 0 10px; border: 0; background: transparent; color: #c8d1cb; font-size: 11px; text-align: left; }
+.runner-menu a { display: flex; align-items: center; text-decoration: none; }
+.runner-menu button:hover, .runner-menu button[aria-pressed="true"], .runner-menu a:hover { background: rgba(184,255,92,.1); color: var(--acid); }
 .runner-avatar, .rank-avatar { display: grid; place-items: center; border-radius: 50%; font: 10px var(--mono); }
 .runner-avatar { width: 30px; height: 30px; border: 1px solid var(--acid); color: var(--acid); }
 .runner-select > svg { color: var(--muted); }

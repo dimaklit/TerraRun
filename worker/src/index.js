@@ -3,6 +3,7 @@ import { neon } from '@neondatabase/serverless';
 import FitParser from 'fit-file-parser';
 import { createPkcePair, openState, sealState } from './state.js';
 import { recordsToFeature, sportToActivityType } from './fit.js';
+import { getHeartRateConsent, saveGarminActivity, setHeartRateConsent } from './heartRate.js';
 import { notifyNewUsers, sendDailyStats } from './admin.js';
 
 const GARMIN_AUTHORIZE_URL = 'https://connect.garmin.com/oauth2Confirm';
@@ -122,10 +123,14 @@ async function importActivityFile(env, sql, file) {
   const geojson = recordsToFeature(data.records ?? [], name, activityType);
   if (!geojson) return;
   const externalId = String(file.summaryId ?? file.activityId);
-  await sql`
-    insert into public.external_activities (user_id, provider, external_id, name, geojson, recorded_at)
-    values (${connection.user_id}, 'garmin', ${externalId}, ${name}, ${JSON.stringify(geojson)}::jsonb, ${startedAt.toISOString()})
-    on conflict (user_id, provider, external_id) do nothing`;
+  await saveGarminActivity(sql, {
+    userId: connection.user_id,
+    externalId,
+    name,
+    geojson,
+    recordedAt: startedAt.toISOString(),
+    records: data.records ?? [],
+  });
 }
 
 function webhookAuthorized(env, request, pathname, prefix) {
@@ -172,6 +177,21 @@ export default {
       if (pathname === '/garmin/callback' && request.method === 'GET') return await finishConnect(env, request);
       if ((pathname === '/garmin/webhook' || pathname.startsWith('/garmin/webhook/')) && request.method === 'POST') return await handleWebhook(env, request, ctx, pathname);
       if ((pathname === '/garmin/deregister' || pathname.startsWith('/garmin/deregister/')) && request.method === 'POST') return await handleDeregistration(env, request, pathname);
+      if (pathname === '/garmin/heart-rate-consent' && (request.method === 'GET' || request.method === 'POST')) {
+        const userId = await authenticate(env, request);
+        const sql = neon(env.DATABASE_URL);
+        if (request.method === 'GET') return json(env, request, { enabled: await getHeartRateConsent(sql, userId) });
+        let body;
+        try {
+          body = await request.json();
+        } catch (error) {
+          if (error instanceof SyntaxError) return json(env, request, { error: 'Invalid JSON.' }, 400);
+          throw error;
+        }
+        if (typeof body?.enabled !== 'boolean') return json(env, request, { error: 'A boolean enabled value is required.' }, 400);
+        await setHeartRateConsent(sql, userId, body.enabled);
+        return json(env, request, { enabled: body.enabled });
+      }
       if (pathname === '/garmin/connection' && request.method === 'DELETE') {
         const userId = await authenticate(env, request);
         await neon(env.DATABASE_URL)`delete from public.garmin_connections where user_id = ${userId}`;

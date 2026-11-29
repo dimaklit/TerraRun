@@ -34,9 +34,11 @@ import {
   activityToFile,
   disconnectGarmin,
   garminEnabled,
+  getHeartRateConsent,
   isGarminLinked,
   loadPendingExternalActivities,
   markExternalActivitiesImported,
+  setHeartRateConsent,
   startGarminConnect,
 } from './utils/garmin.js';
 import { calculateRouteMetrics, calculateSharedAreaSqKm, closeRouteLoop } from './utils/routeMetrics.js';
@@ -214,6 +216,8 @@ function App({ user = null, client = null, onSignOut, authMessage }) {
   const [currentRunner, setCurrentRunner] = useState(() => user?.email ?? 'Mila Chen');
   const [storageState, setStorageState] = useState(() => user ? 'loading' : 'ready');
   const [garminLinked, setGarminLinked] = useState(false);
+  const [heartRateConsent, setHeartRateConsentState] = useState(null);
+  const [heartRatePending, setHeartRatePending] = useState(false);
   const [rivalClaims, setRivalClaims] = useState([]);
   const [storageError, setStorageError] = useState('');
   const [storageAttempt, setStorageAttempt] = useState(0);
@@ -296,7 +300,7 @@ function App({ user = null, client = null, onSignOut, authMessage }) {
         if (!linked) return;
         const pending = await loadPendingExternalActivities(client, user.id);
         if (!active || !pending.length) return;
-        if (await handleFiles(pending.map(activityToFile))) {
+        if (await handleFiles(pending.map(activityToFile), pending.map((activity) => activity.id))) {
           await markExternalActivitiesImported(client, user.id, pending.map((activity) => activity.id));
         }
       } catch (error) {
@@ -305,6 +309,43 @@ function App({ user = null, client = null, onSignOut, authMessage }) {
     })();
     return () => { active = false; };
   }, [client, user, storageState]);
+
+  useEffect(() => {
+    if (!garminEnabled || !user || !client) return undefined;
+    let active = true;
+    setHeartRateConsentState(null);
+    setHeartRatePending(true);
+    getHeartRateConsent(client).then((enabled) => {
+      if (active) setHeartRateConsentState(enabled);
+    }).catch((error) => {
+      if (active) setNotice(error instanceof Error ? error.message : 'Unable to load heart-rate preference.');
+    }).finally(() => {
+      if (active) setHeartRatePending(false);
+    });
+    return () => { active = false; };
+  }, [client, user]);
+
+  async function changeHeartRateConsent() {
+    if (heartRatePending) return;
+    if (heartRateConsent !== null) {
+      const message = heartRateConsent
+        ? 'Stop saving heart-rate data from future Garmin activities? Previously saved data remains until you request its deletion.'
+        : 'Allow TerraRun to save heart-rate samples and timestamps from future Garmin activities for potential anti-cheat checks? They will be stored privately on the server, not displayed in the app, and kept until you request deletion or the associated external activity or your account is deleted. You can stop future collection at any time.';
+      if (!window.confirm(message)) return;
+    }
+    setHeartRatePending(true);
+    try {
+      const enabled = heartRateConsent === null
+        ? await getHeartRateConsent(client)
+        : await setHeartRateConsent(client, !heartRateConsent);
+      setHeartRateConsentState(enabled);
+      if (heartRateConsent !== null) setNotice(enabled ? 'Garmin heart-rate storage enabled.' : 'Garmin heart-rate storage stopped for future activities.');
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Unable to update heart-rate preference.');
+    } finally {
+      setHeartRatePending(false);
+    }
+  }
 
   // Fly to the player's own routes once after they load; the default view is only a fallback.
   useEffect(() => {
@@ -502,12 +543,13 @@ function App({ user = null, client = null, onSignOut, authMessage }) {
     if (after - before > 0.0000001) setCapture({ areaSqKm: after - before, routeIds });
   }
 
-  async function handleFiles(files) {
+  async function handleFiles(files, externalActivityIds = []) {
     if (!files?.length || importing.current || storageState !== 'ready') return;
     importing.current = true;
     try {
-      const parsedFiles = await Promise.all(Array.from(files).map(async (file) => ({
+      const parsedFiles = await Promise.all(Array.from(files).map(async (file, index) => ({
         file,
+        externalActivityId: externalActivityIds[index],
         routes: await parseRouteFile(file, importType),
       })));
       const importedRoutes = [];
@@ -519,7 +561,7 @@ function App({ user = null, client = null, onSignOut, authMessage }) {
       let duplicateCount = 0;
       const batchKeys = new Set();
 
-      for (const { file, routes: parsedRoutes } of parsedFiles) {
+      for (const { file, externalActivityId, routes: parsedRoutes } of parsedFiles) {
         const baseName = file.name.replace(/\.(gpx|geojson|json)$/i, '');
         for (const [partIndex, parsed] of parsedRoutes.entries()) {
           // Key by email (stable) so renaming the nickname never breaks deduplication.
@@ -542,6 +584,7 @@ function App({ user = null, client = null, onSignOut, authMessage }) {
             username: runnerName,
             activityKey,
             activityType: parsed.activityType,
+            ...(externalActivityId ? { externalActivityId } : {}),
             distanceKm: parsed.routeDistanceKm,
             areaSqKm: parsed.areaSqKm,
             recordedAt: parsed.recordedAt ?? Date.now() + routeIndex,
@@ -734,6 +777,12 @@ function App({ user = null, client = null, onSignOut, authMessage }) {
                     }
                   }}>Disconnect Garmin</button>
                   : <button onClick={() => startGarminConnect(client).catch((error) => setNotice(error.message))}>Connect Garmin</button>)}
+                {garminEnabled && <>
+                  <button disabled={heartRatePending} onClick={changeHeartRateConsent}>
+                    {heartRatePending ? 'Loading heart-rate preference…' : heartRateConsent === null ? 'Retry heart-rate preference' : heartRateConsent ? 'Stop Garmin heart-rate storage' : 'Allow Garmin heart-rate storage'}
+                  </button>
+                  <a href={`${import.meta.env.BASE_URL}privacy.html`} target="_blank" rel="noreferrer">Privacy policy</a>
+                </>}
                 <button onClick={onSignOut}>Sign out</button>
               </>
               : [...new Set(demoClaims.map((claim) => claim.username))].map((username) => <button key={username} aria-pressed={currentRunner === username} onClick={() => {

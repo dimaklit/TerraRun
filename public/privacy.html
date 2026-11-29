@@ -14,7 +14,7 @@
 </head>
 <body>
   <h1>TerraRun Privacy Policy</h1>
-  <p class="updated">Last updated: November 16, 2026</p>
+  <p class="updated">Last updated: November 29, 2026</p>
 
   <p>TerraRun (<a href="https://dimaklit.github.io/TerraRun/">dimaklit.github.io/TerraRun</a>) is a territory-control game for runners. It turns GPS routes that you record or import into claimed territory on a map. This policy describes what data TerraRun collects and how it is used.</p>
 
@@ -23,11 +23,12 @@
     <li><strong>Account data.</strong> Your email address and a hashed password, used only to sign you in.</li>
     <li><strong>Activity data.</strong> GPS routes you import (GPX/GeoJSON files) or sync from connected services, including coordinates, timestamps, distance and the territory computed from them.</li>
     <li><strong>Connected services.</strong> If you link a Garmin account, we store OAuth access tokens and your Garmin user ID so that your new activities can be synced automatically. Tokens are stored server-side and are never exposed to the browser.</li>
+    <li><strong>Optional heart-rate data.</strong> If you separately opt in, we save heart-rate samples and their timestamps from future Garmin activity files, linked to the activity. This data is stored privately on the server and is not sent to or displayed in the app.</li>
   </ul>
-  <p>We do not collect health metrics (heart rate, sleep, body data), do not use advertising or analytics trackers, and do not sell or share your data with advertisers.</p>
+  <p>We do not save sleep or body data, use advertising or analytics trackers, or sell or share your data with advertisers.</p>
 
   <h2>How your data is used</h2>
-  <p>Activity data is used solely to display your routes and territories to you inside TerraRun. Your routes and territories are private to your account. Data from connected services is processed only to convert activities into routes for the game.</p>
+  <p>Your routes are private to your account. Territory claim polygons, areas and activity types are shared with other signed-in players without your name or email. If you opt in to heart-rate storage, the data is kept for possible future anti-cheat checks; those checks are not currently implemented.</p>
 
   <h2>Where your data is stored</h2>
   <ul>
@@ -37,10 +38,10 @@
   </ul>
 
   <h2>Garmin data</h2>
-  <p>When you connect Garmin, TerraRun receives only your activity files (GPS track and timestamps) through the Garmin Connect Developer Program. You can disconnect Garmin at any time from the account menu, which deletes the stored tokens. Disconnecting the TerraRun app in your Garmin account settings has the same effect.</p>
+  <p>When you connect Garmin, TerraRun receives your activity files through the Garmin Connect Developer Program. These files can contain GPS tracks, timestamps and sensor data. Heart-rate samples are saved only if you opt in through the account menu. You can stop saving future samples there at any time. You can also disconnect Garmin, which deletes the stored tokens. Stopping heart-rate storage or disconnecting Garmin does not delete samples already saved.</p>
 
   <h2>Data retention and deletion</h2>
-  <p>Your data is kept while your account exists. To delete your account and all associated data, contact us and we will remove it.</p>
+  <p>Your data is kept while your account exists. Saved heart-rate samples are also removed if the associated Garmin external-activity record is deleted. To request deletion of your saved heart-rate data, or to delete your account and all associated data, contact us and we will remove it.</p>
 
   <h2>Contact</h2>
   <p>TerraRun is operated by Dmitry Kliteynik. For privacy questions or deletion requests, open an issue at <a href="https://github.com/dimaklit/TerraRun/issues">github.com/dimaklit/TerraRun/issues</a> or contact <a href="https://github.com/dimaklit">@dimaklit</a> on GitHub.</p>

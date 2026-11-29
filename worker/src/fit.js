@@ -14,6 +14,16 @@ export function sportToActivityType(sport) {
   return SPORT_TO_TYPE[String(sport ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_')] ?? null;
 }
 
+export function recordsToHeartRates(records) {
+  return records.filter((record) => Number.isFinite(record.heart_rate)).map((record) => {
+    const time = record.timestamp instanceof Date ? record.timestamp.getTime() : Date.parse(record.timestamp);
+    return {
+      timestamp: Number.isFinite(time) ? new Date(time).toISOString() : null,
+      bpm: record.heart_rate,
+    };
+  });
+}
+
 export function recordsToFeature(records, name, activityType = null) {
   const points = records
     .filter((record) => Number.isFinite(record.position_lat) && Number.isFinite(record.position_long))

@@ -8,6 +8,19 @@ Flow: the app calls `POST /garmin/connect` with the Neon Auth JWT, the user appr
 
 1. Approval in the Garmin Connect Developer Program (Activity API) for a client id and secret. Endpoints in `src/index.js` follow Garmin's OAuth2 PKCE docs and should be re-checked against the approved program documentation.
 2. Run `neon/migrations/20261116010000_external_activities.sql` in the Neon SQL Editor.
+3. Before deploying a worker that saves heart rate, also apply
+   `neon/migrations/20261129000000_garmin_heart_rate.sql`.
+
+Users can opt in from the account menu. For subsequent Garmin FIT deliveries,
+the worker stores heart-rate samples and their timestamps in a server-only schema
+linked to the external activity. The browser receives only the consent status,
+not the samples. Turning the preference off stops future storage but does not
+delete existing samples. Disconnecting Garmin also leaves saved samples intact.
+Existing activities are not backfilled: Garmin's file callback is single-use,
+and historical backfill depends on the account's Garmin API access.
+The webhook acknowledges delivery before processing, and does not persist the
+downloaded FIT file for retry. A processing or database failure after download
+can therefore lose both the route and samples; inspect worker logs for errors.
 
 ## Deploy
 

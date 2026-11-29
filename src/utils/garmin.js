@@ -36,6 +36,22 @@ export function disconnectGarmin(client) {
   return workerFetch(client, '/garmin/connection', { method: 'DELETE' });
 }
 
+export async function getHeartRateConsent(client) {
+  const { enabled } = await workerFetch(client, '/garmin/heart-rate-consent');
+  if (typeof enabled !== 'boolean') throw new Error('Invalid heart-rate preference response.');
+  return enabled;
+}
+
+export async function setHeartRateConsent(client, enabled) {
+  const result = await workerFetch(client, '/garmin/heart-rate-consent', {
+    method: 'POST',
+    body: JSON.stringify({ enabled }),
+    headers: { 'Content-Type': 'application/json' },
+  });
+  if (result.enabled !== enabled) throw new Error('Unable to update heart-rate preference.');
+  return result.enabled;
+}
+
 export async function isGarminLinked(client) {
   const { data, error } = await client.from('garmin_link_status').select('user_id').limit(1);
   if (error) throw error;
